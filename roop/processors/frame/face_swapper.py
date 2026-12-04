@@ -12,8 +12,10 @@ from roop.core import update_status
 from roop.video_pipeline import read_frame
 from roop.swap_models import DEFAULT_MODEL, OptionalSwapper, verify_assets
 from roop.dual_identity import MARGIN, embedding, process_dual, select_reference
+from roop.temporal_identity import DualTrack
+from roop.face_protection import face_alpha, mask_files, protected_pixels
 import numpy as np
-from roop.face_analyser import get_one_face, get_many_faces, find_similar_face
+from roop.face_analyser import get_one_face, get_many_faces, find_similar_face, clear_face_analyser
 from roop.face_reference import clear_face_reference
 from roop.typing import Face, Frame
 from roop.utilities import (
@@ -171,6 +173,8 @@ def prepare_dual_video(source_path, original_frames):
     separation = float(np.sum((embedding(references[0]) - embedding(references[1])) ** 2))
     if separation < max(MARGIN, settings.similar_face_distance):
         raise RuntimeError('Dual references are not sufficiently distinct')
+    tracked = TrackedDual(original_frames, references, sources, [], settings)
+    clear_face_analyser()
     engines = []
     native = None
     for model, image in zip(model_names, images):
@@ -181,5 +185,33 @@ def prepare_dual_video(source_path, original_frames):
             engines.append(native)
         else:
             engines.append(OptionalSwapper(model, resolve_relative_path('../models'), settings.execution_providers, image))
-    return lambda frame: process_dual(frame, references, sources, engines, get_many_faces(frame) or [],
-                                      settings.similar_face_distance)
+    tracked.engines = engines
+    return tracked
+
+
+class TrackedDual:
+    def __init__(self, originals, references, sources, engines, settings):
+        self.references = references
+        self.sources = sources
+        self.engines = engines
+        self.threshold = settings.similar_face_distance
+        self.eye_region = settings.protect_eye_region
+        self.masks = mask_files(settings.protection_masks, len(originals))
+        self.plan = []
+        tracker = DualTrack(references, self.threshold)
+        # Complete chronological association before rendering; no mutable state in render order.
+        for path in originals:
+            detections = get_many_faces(read_frame(path)) or []
+            matches, weights = tracker.step(detections)
+            self.plan.append((detections, matches, weights, dict(tracker.render_points)))
+        print(f'Dual tracking plan: {len(self.plan)} frames', flush=True)
+
+    def process_indexed(self, index, frame):
+        detections, matches, weights, points = self.plan[index]
+        protected = protected_pixels(self.masks[index], frame.shape) if self.masks else None
+
+        def alpha(role, face, shape):
+            return face_alpha(face, shape, self.eye_region in ('both', ('a', 'b')[role]))
+
+        return process_dual(frame, self.references, self.sources, self.engines, detections,
+                            self.threshold, matches, weights, alpha, protected, points)

@@ -57,7 +57,7 @@ class VideoPipelineTest(unittest.TestCase):
                                temp_frame_format='png', temp_frame_quality=0,
                                output_video_encoder='libx264', output_video_quality=25,
                                execution_providers=['CPUExecutionProvider'], resume_frame=1,
-                               face_swapper_model='inswapper_128', second_source_path=None).items():
+                               face_swapper_model='inswapper_128', second_source_path=None, protect_eye_region='none', protection_masks=None).items():
             setattr(settings, key, value)
         self.a = Processor('swap', 20)
         self.b = Processor('enhance', 30)
@@ -154,6 +154,43 @@ class VideoPipelineTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Invalid second source'):
             self.run_job()
         self.assertEqual(self.output.read_bytes(), b'protected second input')
+
+    def test_indexed_render_is_resume_order_independent(self):
+        calls = []
+
+        class Indexed:
+            def process_indexed(self, i, frame):
+                calls.append(i)
+                return np.full_like(frame, i + 10)
+
+        self.a.prepare_video = lambda *args: Indexed()
+        settings.resume_frame = 4
+        self.run_job()
+        self.assertEqual(calls, [3, 4, 0, 1, 2])
+        j = self.job()
+        (j / 'stage-00/00000001.png').unlink()
+        self.run_job()
+        self.assertEqual(calls, [3, 4, 0, 1, 2, 1])
+        self.assertEqual(int(vp.read_frame(j / 'stage-00/00000001.png')[0, 0, 0]), 11)
+
+    def test_protection_mask_change_binds_checkpoint(self):
+        second = self.root / 'second.png'
+        cv2.imwrite(str(second), np.ones((48, 64, 3), np.uint8))
+        settings.second_source_path = str(second)
+        settings.second_face_swapper_model = 'hyperswap_1a_256'
+        settings.second_reference_frame_number = 0
+        settings.second_reference_face_position = 1
+        masks = self.root / 'masks'
+        masks.mkdir()
+        for i in range(5):
+            cv2.imwrite(str(masks / f'{i:08d}.png'), np.zeros((48, 64), np.uint8))
+        settings.protection_masks = str(masks)
+        self.run_job()
+        first = self.job()
+        cv2.imwrite(str(masks / '00000000.png'), np.ones((48, 64), np.uint8))
+        self.run_job()
+        self.assertEqual((self.a.calls, self.b.calls), (10, 10))
+        self.assertEqual(len([p for p in first.parent.iterdir() if p.is_dir()]), 2)
 
     def test_no_audio_and_resampling(self):
         settings.skip_audio = True
