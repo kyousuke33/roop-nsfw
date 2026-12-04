@@ -1,0 +1,37 @@
+{
+  "base_sha": "250aefd50cffd4e9e60cc9dcf50d98fe6bbdf2aa",
+  "environment": "HOME WSL2 CPU",
+  "fixture": "repository example portraits; synthetic position exchange and missing target",
+  "inswapper_hyper": {
+    "model_a": "inswapper_128",
+    "model_b": "hyperswap_1a_256",
+    "changed_pixels_left_right": [
+      [
+        13904,
+        15882
+      ],
+      [
+        16037,
+        13615
+      ],
+      [
+        13890,
+        0
+      ]
+    ],
+    "frames": 3,
+    "output_sha256": "8799ab4160c5e34fd8ee0cfe0fadb49883b3ba787b3370edd14d169dbbac366f"
+  },
+  "ghost_hyper": {
+    "model_a": "ghost_1_256",
+    "model_b": "hyperswap_1a_256",
+    "changed_pixels_left_right": [
+      20717,
+      15830
+    ],
+    "frames": 1,
+    "output_sha256": "3c36c005f597e27cdbc4552b0196fff9726bc1983b9c48df8417667f02fa44d1"
+  },
+  "regression": "25/25 PASS",
+  "limitations": "short fixture only; no actual TikTok visual acceptance, temporal tracking, occlusion segmentation or dual GPU qualification"
+}

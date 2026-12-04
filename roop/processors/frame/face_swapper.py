@@ -11,6 +11,8 @@ import roop.globals
 from roop.core import update_status
 from roop.video_pipeline import read_frame
 from roop.swap_models import DEFAULT_MODEL, OptionalSwapper, verify_assets
+from roop.dual_identity import MARGIN, embedding, process_dual, select_reference
+import numpy as np
 from roop.face_analyser import get_one_face, get_many_faces, find_similar_face
 from roop.face_reference import clear_face_reference
 from roop.typing import Face, Frame
@@ -62,13 +64,17 @@ def download_file(url: str, dest_path: str) -> None:
 
 def pre_check() -> bool:
     models_dir = resolve_relative_path("../models")
-    if roop.globals.face_swapper_model != DEFAULT_MODEL:
-        try:
-            verify_assets(roop.globals.face_swapper_model, models_dir)
-            return True
-        except (OSError, RuntimeError, KeyError) as exc:
-            update_status(str(exc), NAME)
-            return False
+    models = {roop.globals.face_swapper_model}
+    if roop.globals.second_source_path:
+        models.add(roop.globals.second_face_swapper_model)
+    try:
+        for model in models - {DEFAULT_MODEL}:
+            verify_assets(model, models_dir)
+    except (OSError, RuntimeError, KeyError) as exc:
+        update_status(str(exc), NAME)
+        return False
+    if DEFAULT_MODEL not in models:
+        return True
     if not os.path.exists(models_dir):
         os.makedirs(models_dir)
     model_path = os.path.join(models_dir, "inswapper_128.onnx")
@@ -90,6 +96,9 @@ def pre_start() -> bool:
         return False
     elif not get_one_face(cv2.imread(roop.globals.source_path)):
         update_status("Không phát hiện khuôn mặt trong ảnh nguồn (source).", NAME)
+        return False
+    if roop.globals.second_source_path and not is_image(roop.globals.second_source_path):
+        update_status("Invalid second source image", NAME)
         return False
     if not is_image(roop.globals.target_path) and not is_video(roop.globals.target_path):
         update_status("Chọn một ảnh hoặc video làm mục tiêu (target).", NAME)
@@ -125,6 +134,8 @@ def process_image(source_path: str, target_path: str, output_path: str) -> None:
     cv2.imwrite(output_path, result)
 
 def prepare_video(source_path: str, original_frames: List[str]) -> Callable[[Frame], Frame]:
+    if roop.globals.second_source_path:
+        return prepare_dual_video(source_path, original_frames)
     source_face = get_one_face(read_frame(source_path))
     if source_face is None:
         raise RuntimeError('No source face')
@@ -137,3 +148,38 @@ def prepare_video(source_path: str, original_frames: List[str]) -> Callable[[Fra
         if reference_face is None:
             raise RuntimeError('No reference face in selected original frame')
     return lambda frame: process_frame(source_face, reference_face, frame)
+
+
+def prepare_dual_video(source_path, original_frames):
+    settings = roop.globals
+    paths = [source_path, settings.second_source_path]
+    model_names = [settings.face_swapper_model, settings.second_face_swapper_model]
+    indexes = [(settings.reference_frame_number, settings.reference_face_position),
+               (settings.second_reference_frame_number, settings.second_reference_face_position)]
+    sources, references, images = [], [], []
+    for path, (frame_index, position) in zip(paths, indexes):
+        image = read_frame(path)
+        found = get_many_faces(image) or []
+        if len(found) != 1:
+            raise RuntimeError('Each dual source portrait must contain exactly one face')
+        if not 0 <= frame_index < len(original_frames):
+            raise RuntimeError('Dual reference frame out of range')
+        reference = select_reference(get_many_faces(read_frame(original_frames[frame_index])), position)
+        sources.append(found[0])
+        references.append(reference)
+        images.append(image)
+    separation = float(np.sum((embedding(references[0]) - embedding(references[1])) ** 2))
+    if separation < max(MARGIN, settings.similar_face_distance):
+        raise RuntimeError('Dual references are not sufficiently distinct')
+    engines = []
+    native = None
+    for model, image in zip(model_names, images):
+        if model == DEFAULT_MODEL:
+            if native is None:
+                native = insightface.model_zoo.get_model(resolve_relative_path('../models/inswapper_128.onnx'),
+                                                         providers=settings.execution_providers)
+            engines.append(native)
+        else:
+            engines.append(OptionalSwapper(model, resolve_relative_path('../models'), settings.execution_providers, image))
+    return lambda frame: process_dual(frame, references, sources, engines, get_many_faces(frame) or [],
+                                      settings.similar_face_distance)

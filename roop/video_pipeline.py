@@ -186,6 +186,9 @@ def run_video(processors, update):
     output = Path(settings.output_path).resolve()
     if not target.is_file() or not source.is_file() or output in (source, target):
         raise RuntimeError('Invalid input/output paths; output must not overwrite an input')
+    second_source = Path(settings.second_source_path).resolve() if settings.second_source_path else None
+    if second_source and (not second_source.is_file() or second_source in (source, output, target)):
+        raise RuntimeError('Invalid second source; inputs must be distinct and not overwritten')
     if output.is_relative_to(temp_root(target)):
         raise RuntimeError('Output must be outside the temporary workspace')
     if not output.suffix or not output.parent.is_dir():
@@ -210,6 +213,11 @@ def run_video(processors, update):
                 'swap_adapter': digest(Path(__file__).with_name('swap_models.py')),
                 'code': digest(__file__),
                 'processors': [[p.NAME, digest(p.__file__)] for p in processors]}
+    if second_source:
+        identity['dual'] = {'source': digest(second_source), 'model': settings.second_face_swapper_model,
+                            'reference_frame': settings.second_reference_frame_number,
+                            'reference_position': settings.second_reference_face_position,
+                            'code': digest(Path(__file__).with_name('dual_identity.py'))}
     identity['dependencies'] = {'opencv': cv2.__version__, 'numpy': np.__version__}
     for package in ('insightface', 'onnxruntime', 'onnxruntime-gpu', 'gfpgan', 'torch'):
         try:
@@ -265,6 +273,8 @@ def run_video(processors, update):
             verify_output(candidate, len(original), fps, read_frame(original[0]).shape, expected_audio)
             if digest(source) != identity['source'] or digest(target) != identity['target']:
                 raise RuntimeError('Input changed while processing')
+            if second_source and digest(second_source) != identity['dual']['source']:
+                raise RuntimeError('Second source changed while processing')
             os.replace(candidate, output)
         # Only remove the exact R1 job after successful publication; legacy caches remain intact.
         if not settings.keep_frames:
