@@ -110,3 +110,17 @@ Opt-in real CPU smoke test using the repository's example media and verified INS
 ```
 
 This is deterministic per-frame association, not temporal motion tracking. Thresholds and blend clipping are conservative; occlusion segmentation, pose recovery, glasses removal and actual video visual acceptance are not implemented by this change. Simultaneous model sessions can require significant RAM/VRAM; the GTX 1050 Ti runtime's prior single-model CUDA test does not qualify two-model CUDA or every model pairing. Use authorized media and observe model license restrictions.
+
+## R5 chronological association and protection (dual video)
+
+Dual mode now builds a chronological detection/association plan from the original extracted frames before rendering. The fixed reference identities remain authoritative. Recent spatial and embedding continuity can retain a borderline but non-conflicting match; absent, ambiguous or contradictory targets remain untouched. Small normalized five-point landmark jitter is damped in the current bounding-box coordinate system (35% previous alignment, 65% current); large pose/position changes and detection gaps reset smoothing. A newly acquired/reacquired role uses 85% blend opacity on its first frame, then full opacity. Rendering is indexed, so resume priority and missing-frame repair do not reorder tracking state. The plan is recomputed on restart; exact GPU cross-run numerical determinism and long-clip cost remain unqualified.
+
+R5 narrows edits to the detected 106-point face hull, with an inward feather and protection for other detected face boxes. This preserves pixels outside the editable hull at the frame stage; it is **geometric masking**, not semantic hair/glasses/hand segmentation. If landmarks are missing or invalid, no face pixels are replaced by this mask.
+
+Additional dual CLI options:
+
+- `--protect-eye-region b` preserves the original target eye/glasses band for role B; `a`, `both`, `none` are also accepted. It preserves original eye appearance as well, so identity fidelity around eyes may decrease. It does not reconstruct source glasses or classify eyewear automatically.
+- `--protection-masks /path/to/masks` accepts a complete per-extracted-frame PNG sequence (`00000000.png`, etc.) matching target resolution and extracted FPS. Nonzero pixels are protected. Masks must be supplied from an authorized manual matte or external segmentation workflow. Missing/extra files and incorrect dimensions fail closed. Mask bytes and eye-region configuration are bound to the checkpoint identity and rechecked before publishing output.
+- Explicit protection options require `--frame-processor face_swapper` only; a later enhancement pass could overwrite protected pixels. The automatic hull limits the swap stage only. Lossy video encoding does not preserve exact RGB values even for unedited pixels.
+
+Use `runtime/verify-temporal-cpu.py <existing R4 fixture directory> <new QA directory>` with the already-qualified R4 fixture (created by `runtime/verify-dual-cpu.py`). It tests slight motion, swapped positions, missing target and a marked artificial foreground occluder, with out-of-order resume priority. No new model, dependency, desktop picker or version. Real-world flicker, hair crossing the face, occlusion mask generation, long-video accuracy and simultaneous dual GPU remain separate acceptance work.

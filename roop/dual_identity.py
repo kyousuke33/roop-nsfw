@@ -1,5 +1,6 @@
 """Deterministic two-role association; no gender inference or position-only tracking."""
 import numpy as np
+from types import SimpleNamespace
 
 MARGIN = 0.15
 
@@ -49,9 +50,11 @@ def bounds(face, shape, padding=0.0):
             max(0, min(w, int(np.ceil(x1 + dx)))), max(0, min(h, int(np.ceil(y1 + dy)))))
 
 
-def process_dual(frame, references, sources, engines, detections, threshold):
+def process_dual(frame, references, sources, engines, detections, threshold,
+                 matches=None, weights=None, alpha_factory=None, protected=None, render_points=None):
     # Each model receives the unmodified original, never the other role's swap.
-    matches = match_roles(references, detections, threshold)
+    if matches is None:
+        matches = match_roles(references, detections, threshold)
     result = frame.copy()
     claimed = np.zeros(frame.shape[:2], dtype=bool)
     for role, j in sorted(matches.items()):
@@ -67,10 +70,20 @@ def process_dual(frame, references, sources, engines, detections, threshold):
                 allowed[b:d, a:c] = False
         # Overlapping edited pixels must never be written twice.
         allowed &= ~claimed
-        swapped = engines[role].get(frame.copy(), face, sources[role], paste_back=True)
+        if protected is not None:
+            allowed &= ~protected
+        # Both supported swap adapters consume only target.kps for alignment.
+        aligned_face = SimpleNamespace(kps=render_points[role]) if render_points is not None else face
+        swapped = engines[role].get(frame.copy(), aligned_face, sources[role], paste_back=True)
         if swapped.shape != frame.shape or swapped.dtype != frame.dtype:
             raise RuntimeError('Invalid dual model output')
         changed = allowed & np.any(swapped != frame, axis=2)
-        result[changed] = swapped[changed]
+        if alpha_factory is None:
+            result[changed] = swapped[changed]
+        else:
+            alpha = alpha_factory(role, face, frame.shape)
+            changed &= alpha > 0
+            weight = alpha[changed, None] * weights[role]
+            result[changed] = np.rint(frame[changed] * (1 - weight) + swapped[changed] * weight).clip(0, 255).astype(frame.dtype)
         claimed |= changed
     return result

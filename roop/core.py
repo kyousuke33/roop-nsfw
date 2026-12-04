@@ -53,6 +53,8 @@ def parse_args() -> None:
     program.add_argument('--second-face-swapper-model', choices=MODELS, default=DEFAULT_MODEL)
     program.add_argument('--second-reference-face-position', type=int, help='Second target face index, left to right')
     program.add_argument('--second-reference-frame-number', type=int, help='Second target reference frame (zero-based)')
+    program.add_argument('--protect-eye-region', choices=['none', 'a', 'b', 'both'], default='none', help='Keep original eye/glasses region for selected dual roles')
+    program.add_argument('--protection-masks', help='Directory of per-frame PNG masks (nonzero pixels protected)')
     program.add_argument('--keep-fps', help='Giữ nguyên FPS của video đầu vào', dest='keep_fps', action='store_true')
     program.add_argument('--keep-frames', help='Lưu các frame tạm thời', dest='keep_frames', action='store_true')
     program.add_argument('--skip-audio', help='Bỏ qua âm thanh của video đầu vào', dest='skip_audio', action='store_true')
@@ -89,7 +91,13 @@ def parse_args() -> None:
     roop.globals.second_reference_frame_number = (args.second_reference_frame_number
                                                  if args.second_reference_frame_number is not None
                                                  else args.reference_frame_number)
+    roop.globals.protect_eye_region = args.protect_eye_region
+    roop.globals.protection_masks = args.protection_masks
+    if not args.second_source and (args.protect_eye_region != "none" or args.protection_masks):
+        program.error("Protection options require dual video mode")
     if args.second_source:
+        if (args.protect_eye_region != "none" or args.protection_masks) and args.frame_processor != ["face_swapper"]:
+            program.error("Explicit protection requires face_swapper only; later enhancers can alter protected pixels")
         if not roop.globals.headless or not is_video(args.target_path) or args.many_faces:
             program.error('Dual mode requires headless video and cannot use --many-faces')
         if args.second_reference_face_position is None or min(args.reference_face_position, args.second_reference_face_position,

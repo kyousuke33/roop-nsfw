@@ -1,0 +1,47 @@
+{
+  "frames": [
+    {
+      "changed_left_right": [
+        13776,
+        7414
+      ],
+      "protected_pixels": 300,
+      "protected_changed": 0,
+      "outside_editable_changed": 0
+    },
+    {
+      "changed_left_right": [
+        13763,
+        7540
+      ],
+      "protected_pixels": 300,
+      "protected_changed": 0,
+      "outside_editable_changed": 0
+    },
+    {
+      "changed_left_right": [
+        7464,
+        13820
+      ],
+      "protected_pixels": 300,
+      "protected_changed": 0,
+      "outside_editable_changed": 0
+    },
+    {
+      "changed_left_right": [
+        13737,
+        0
+      ],
+      "protected_pixels": 300,
+      "protected_changed": 0,
+      "outside_editable_changed": 0
+    }
+  ],
+  "output_sha256": "baf57d3581a8811e0622cd03b33399636bc935f1859837606f17ae33939e0161",
+  "scope": "CPU, 4-frame synthetic sequence, explicit protection and landmark hull; pre-encode pixels",
+  "render_priority": 3,
+  "base_sha": "8f159cc06b931757758dade22aaeadc88a3590a5",
+  "environment": "HOME WSL2 CPU",
+  "regression": "34/34 PASS",
+  "limitations": "synthetic fixture; no real glasses/hair semantic segmentation, real clip temporal flicker or dual GPU acceptance"
+}

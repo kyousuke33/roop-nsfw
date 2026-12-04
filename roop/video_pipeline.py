@@ -153,7 +153,8 @@ def process_stage(inputs, directory, processor, resume_frame=1):
             if saved.get('output') == digest(dst):
                 continue
         frame = read_frame(src)
-        result = processor(frame)
+        indexed = getattr(processor, "process_indexed", None)
+        result = indexed(i, frame) if indexed is not None else processor(frame)
         if result is None or result.shape != frame.shape or result.dtype != frame.dtype:
             raise RuntimeError(f'Invalid processor result at frame {i + 1}')
         tmp = dst.with_name(dst.stem + '.pending' + dst.suffix)
@@ -217,7 +218,18 @@ def run_video(processors, update):
         identity['dual'] = {'source': digest(second_source), 'model': settings.second_face_swapper_model,
                             'reference_frame': settings.second_reference_frame_number,
                             'reference_position': settings.second_reference_face_position,
-                            'code': digest(Path(__file__).with_name('dual_identity.py'))}
+                            'code': digest(Path(__file__).with_name('dual_identity.py')),
+                            'tracking_code': digest(Path(__file__).with_name('temporal_identity.py')),
+                            'protection_code': digest(Path(__file__).with_name('face_protection.py')),
+                            'protect_eye_region': settings.protect_eye_region}
+        if settings.protection_masks:
+            mask_root = Path(settings.protection_masks).resolve()
+            if not mask_root.is_dir():
+                raise RuntimeError('Protection mask directory missing')
+            masks = sorted(mask_root.glob('*.png'))
+            if output in (p.resolve() for p in masks):
+                raise RuntimeError('Output must not overwrite a protection mask')
+            identity['dual']['masks'] = [[p.name, digest(p)] for p in masks]
     identity['dependencies'] = {'opencv': cv2.__version__, 'numpy': np.__version__}
     for package in ('insightface', 'onnxruntime', 'onnxruntime-gpu', 'gfpgan', 'torch'):
         try:
@@ -275,6 +287,10 @@ def run_video(processors, update):
                 raise RuntimeError('Input changed while processing')
             if second_source and digest(second_source) != identity['dual']['source']:
                 raise RuntimeError('Second source changed while processing')
+            if second_source and settings.protection_masks:
+                masks = [[p.name, digest(p)] for p in sorted(Path(settings.protection_masks).resolve().glob('*.png'))]
+                if masks != identity['dual']['masks']:
+                    raise RuntimeError('Protection masks changed while processing')
             os.replace(candidate, output)
         # Only remove the exact R1 job after successful publication; legacy caches remain intact.
         if not settings.keep_frames:
