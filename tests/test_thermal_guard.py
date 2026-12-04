@@ -23,7 +23,7 @@ def frame(action='CONTINUE', state='NORMAL'):
                              state='NORMAL', unit='C', availability='AVAILABLE',
                              observed_utc=stamp.isoformat(), valid_until_utc=expiry.isoformat()))
     return dict(schema='tnsuite.coreshield.hardware-telemetry.v1', evaluation_mode='LIVE_SAME_USER',
-                action=action, state=state, producer_pid=9500, producer_started_utc=(NOW-timedelta(hours=1)).isoformat(),
+                action=action, state=state, producer_pid=9500, producer_started_utc=(NOW - timedelta(hours=1)).isoformat(),
                 timestamp_utc=stamp.isoformat(), valid_until_utc=expiry.isoformat(), coverage_complete=True,
                 resume_allowed=action == 'CONTINUE', policy_error=None, readings=readings)
 
@@ -41,7 +41,7 @@ class ReaderTests(unittest.TestCase):
     def test_invalid_is_hold(self):
         for mutate in (
             lambda d: d.update(evaluation_mode='EVIDENCE_ONLY'),
-            lambda d: d.update(valid_until_utc=(NOW-timedelta(seconds=1)).isoformat()),
+            lambda d: d.update(valid_until_utc=(NOW - timedelta(seconds=1)).isoformat()),
             lambda d: d.update(coverage_complete=False),
             lambda d: d.update(resume_allowed=False),
             lambda d: d.update(producer_pid=True),
@@ -168,6 +168,7 @@ class SupervisorTests(unittest.TestCase):
                     'p.write_text(p.read_text()+";frame2" if resume else "frame1"); '
                     'print("ready",flush=True); '
                     'o.write_text(p.read_text()) if resume else time.sleep(15)')
+
             def launch(budget):
                 budgets.append(tuple(budget))
                 p = subprocess.Popen([sys.executable, '-c', code, str(marker), str(output)],
@@ -180,12 +181,12 @@ class SupervisorTests(unittest.TestCase):
 
             def read():
                 action, stamp = next(seq)
-                return Sample(action, action, (NOW+timedelta(seconds=stamp)).isoformat(), (9500, 'start'))
+                return Sample(action, action, (NOW + timedelta(seconds=stamp)).isoformat(), (9500, 'start'))
 
             try:
                 rc = supervise(read, launch, stop_owned, lambda *_: True, output.exists,
                                (0, 2, 4, 6), 60, 30, 1, now=lambda: elapsed[0],
-                               sleep=lambda n: elapsed.__setitem__(0, elapsed[0]+n),
+                               sleep=lambda n: elapsed.__setitem__(0, elapsed[0] + n),
                                emit=lambda *_args, **_kw: None)
                 self.assertEqual(rc, 0)
                 self.assertEqual(budgets, [(0, 2, 4, 6), (0, 2)])
@@ -200,16 +201,16 @@ class SupervisorTests(unittest.TestCase):
     def test_continuity_rejects_changed_input_or_source(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root/'runtime').mkdir()
-            (root/'roop').mkdir()
+            (root / 'runtime').mkdir()
+            (root / 'roop').mkdir()
             for file in ('run.py', 'runtime/bounded_run.py', 'runtime/guarded_render.py', 'roop/core.py'):
-                (root/file).write_text('# source')
-            media = root/'input.mp4'
+                (root / file).write_text('# source')
+            media = root / 'input.mp4'
             media.write_bytes(b'original')
             before = continuity(root, [media])
             self.assertEqual(before, continuity(root, [media]))
             media.write_bytes(b'changed')
             after = continuity(root, [media])
             self.assertNotEqual(before, after)
-            (root/'roop/core.py').write_text('# different source')
+            (root / 'roop/core.py').write_text('# different source')
             self.assertNotEqual(after, continuity(root, [media]))

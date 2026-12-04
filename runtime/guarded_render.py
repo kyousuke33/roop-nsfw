@@ -140,6 +140,7 @@ def continuity(root, inputs, mask_root=None):
     files = list(inputs) + models
     if mask_root is not None:
         files += sorted(mask_root.glob('*.png'))
+
     def stamp(path):
         st = path.stat()
         return (str(path.resolve()), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
@@ -289,6 +290,7 @@ def main():
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     log('ADMISSION', platform_contract=PLATFORM_CONTRACT, cpus=list(cpus))
+
     def launch(budget):
         if output.exists() or continuity(root, inputs, masks) != original:
             raise RuntimeError('Source/input/model identity changed; checkpoint retained')
@@ -300,6 +302,7 @@ def main():
                '-u', str(root / 'runtime/bounded_run.py'), *job,
                '--execution-provider', 'cpu', '--execution-threads', threads, '--keep-frames']
         return subprocess.Popen(cmd, env=env, start_new_session=True)
+
     def cancel(_sig, _frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, cancel)
