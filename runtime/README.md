@@ -61,3 +61,27 @@ bash runtime/run-linux-cuda.sh --verify-runtime /path/to/new-qualification-dir
 ```
 
 This test instruments actual ONNX session execution and GFPGAN forwards and checks pixel changes and decoded output. The model files must already be present and verified as above. It is a small integration fixture, not a production throughput or long-duration VRAM test. The profile was exercised on GTX 1050 Ti (4 GiB, compute 6.1), WSL2, host driver 582.66. Modern GPUs, native Windows GPU, other CUDA versions, and GUI remain outside this qualification. No predictor/model-selection behavior changes.
+
+## R3 model selection (CLI)
+
+`--face-swapper-model` accepts `inswapper_128` (default, native InsightFace), `hyperswap_1a_256`, and `ghost_1_256`. All other existing CLI arguments retain their meanings. Optional models use the model-specific five-point alignment, ArcFace recognition and RGB tensor normalization; Ghost also uses CrossFace conversion. The adapter uses a feathered aligned crop, not an occlusion or dual-identity mask. The selected model, adapter code and model asset hashes are bound to the video checkpoint identity. Older pipeline checkpoints remain on disk but are not adopted across the R3 source change.
+
+Optional assets must be installed explicitly into `models/` from the FaceFusion assets repository, subject to their licenses. No model weights are bundled, no automatic download or fallback is performed for optional models. Exact asset SHA-256 and release tags are in `roop/swap_models.py`. The pinned upstream inference contract was inspected at [FaceFusion commit a498f3d](https://github.com/facefusion/facefusion/tree/a498f3d6182e318fdb0d9ec0f597f1a15b7a559d); this is a separate Roop adapter using InsightFace landmarks, not a reproduction of the full FaceFusion pipeline. [Model licenses](https://docs.facefusion.io/introduction/licenses) differ: HyperSwap ResearchRAIL, Ghost Apache-2.0, CrossFace OpenRAIL-M, ArcFace Non-Commercial. Verify upstream terms before use; this profile is for local authorized evaluation, not commercial redistribution.
+
+| Asset | Release tag | Needed for |
+|---|---|---|
+| hyperswap_1a_256.onnx | models-3.3.0 | HyperSwap |
+| ghost_1_256.onnx | models-3.0.0 | Ghost |
+| crossface_ghost.onnx | models-3.4.0 | Ghost |
+| arcface_w600k_r50.onnx | models-3.0.0 | Both |
+
+Asset URL pattern: `https://github.com/facefusion/facefusion-assets/releases/download/<tag>/<asset>`.
+
+Example on the CPU profile with verified assets and authorized source/target images:
+
+```sh
+.venv-linux-cpu/bin/python run.py -s source.jpg -t target.mp4 -o output.mp4 \
+  --execution-provider cpu --keep-fps --face-swapper-model hyperswap_1a_256
+```
+
+The same flag can be supplied to the CUDA launcher; optional-model GPU integration is not implied by the existing INSwapper CUDA qualification. R3 introduces a CLI engine selection, not a desktop model picker. Visual similarity, long-video consistency, occlusion handling and per-person model selection remain separate acceptance criteria.

@@ -21,3 +21,5 @@ execution_providers: List[str] = []
 execution_threads: Optional[int] = None
 resume_frame: int = 1
 log_level: str = 'error'
+
+face_swapper_model: str = "inswapper_128"
