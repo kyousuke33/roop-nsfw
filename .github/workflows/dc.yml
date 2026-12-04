@@ -1,17 +1,18 @@
 name: dc
 on: pull_request
+permissions:
+  contents: read
 jobs:
-  remove_ggcolab:
-    runs-on: ubuntu-latest
+  check_ggcolab:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-      - name: Remove GGColab folder
-        run: rm -rf GGColab/
-      - name: Commit and push changes
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify legacy excluded notebook directory
+        shell: bash
         run: |
-          git config --global user.name "GitHub Action"
-          git config --global user.email "action@github.com"
-          git add .
-          git commit -m "Remove GGColab from PR"
-          git push origin main
+          if [ -n "$(git ls-files -- GGColab/)" ]; then
+            echo 'Unexpected tracked legacy GGColab directory'
+            exit 1
+          fi

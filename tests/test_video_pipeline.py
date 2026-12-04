@@ -1,6 +1,5 @@
 """Real FFmpeg + real frame I/O, deterministic test processors (no model downloads)."""
 import ast
-import json
 import shutil
 import tempfile
 import unittest
@@ -26,6 +25,7 @@ class Processor:
 
     def prepare_video(self, source, originals):
         self.originals = originals
+
         def transform(frame):
             self.calls += 1
             if self.fail_at == self.calls:
@@ -147,8 +147,10 @@ class VideoPipelineTest(unittest.TestCase):
 
     def test_interrupted_stage_resumes(self):
         original = self.b.prepare_video
+
         def prepare(*args):
             transform = original(*args)
+
             def interrupt(frame):
                 if self.b.calls == 2:
                     raise KeyboardInterrupt()
@@ -195,6 +197,7 @@ class CoreStatusTest(unittest.TestCase):
         messages = []
         g = SimpleNamespace(frame_processors=['face_swapper'], headless=True, target_path='clip.mp4')
         processor = SimpleNamespace(pre_start=lambda: True)
+
         def failure(*args):
             raise RuntimeError('injected encode failure')
         ns = dict(roop=SimpleNamespace(globals=g), get_frame_processors_modules=lambda _: [processor],

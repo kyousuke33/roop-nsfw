@@ -1,65 +1,79 @@
 name: ci
-
-on: [ push, pull_request ]
-
+on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
- lint:
-  runs-on: ubuntu-latest
-  steps:
-  - name: Checkout
-    uses: actions/checkout@v2
-  - name: Set up Python 3.9
-    uses: actions/setup-python@v2
-    with:
-     python-version: 3.9
-  - run: pip install flake8
-  - run: pip install mypy
-  - run: flake8 run.py roop
- test:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install flake8==7.3.0
+      - run: python -m flake8 run.py roop tests
+      - run: python -m compileall -q roop tests
+  video-regression:
     strategy:
+      fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+        python: ['3.11', '3.12']
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v2
-
-      # Cài đặt ffmpeg cho Ubuntu bằng apt-get
-      - name: Cài đặt ffmpeg trên Ubuntu
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
-
-      # Cài đặt ffmpeg cho macOS bằng Homebrew
-      - name: Cài đặt ffmpeg trên macOS
-        if: matrix.os == 'macos-latest'
-        run: brew install ffmpeg
-
-      # Cài đặt ffmpeg cho Windows bằng Chocolatey
-      - name: Cài đặt ffmpeg trên Windows
-        if: matrix.os == 'windows-latest'
-        run: choco install ffmpeg --no-progress -y
-
-      - name: Set up Python 3.9
-        uses: actions/setup-python@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          python-version: 3.9
-
-      - name: Cài đặt các yêu cầu cho headless
-        run: pip install -r requirements-headless.txt
-
-      - name: Chạy test Roop trên hệ thống không phải Windows
-        if: matrix.os != 'windows-latest'
-        run: python run.py -s .github/examples/source.jpg -t .github/examples/target.mp4 -o .github/examples/output.mp4
-
-      - name: Chạy test Roop trên Windows
-        if: matrix.os == 'windows-latest'
-        run: python run.py -s .github\\examples\\source.jpg -t .github\\examples\\target.mp4 -o .github\\examples\\output.mp4
-
-      - name: Kiểm tra đầu ra bằng ffmpeg trên hệ thống không phải Windows
-        if: matrix.os != 'windows-latest'
-        run: ffmpeg -i .github/examples/snapshot.mp4 -i .github/examples/output.mp4 -filter_complex psnr -f null -
-
-      - name: Kiểm tra đầu ra bằng ffmpeg trên Windows
-        if: matrix.os == 'windows-latest'
-        run: ffmpeg -i .github\\examples\\snapshot.mp4 -i .github\\examples\\output.mp4 -filter_complex psnr -f null -
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: ${{ matrix.python }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress -y
+      - run: ffmpeg -version
+      - run: ffprobe -version
+      - run: python -m pip install numpy==1.26.4 opencv-python-headless==4.11.0.86
+      - run: python -m pip check
+      - run: python -m unittest discover -s tests -v
+  real-processors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg build-essential
+      - run: python -m pip install uv==0.10.0
+      - run: uv pip install --system -r tests/requirements-real-swapper.txt
+      - run: uv pip install --system --index-url https://download.pytorch.org/whl/cpu torch==2.1.2 torchvision==0.16.2
+      - run: uv pip install --system --extra-index-url https://download.pytorch.org/whl/cpu gfpgan==1.3.8 torch==2.1.2+cpu torchvision==0.16.2+cpu numpy==1.26.4 opencv-python==4.11.0.86 opencv-python-headless==4.11.0.86
+      - run: python -m pip check
+      - name: Fetch and verify model assets
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.insightface/models/buffalo_l" models
+          curl -fsSL --retry 2 https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip -o buffalo_l.zip
+          echo '80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f  buffalo_l.zip' | sha256sum -c -
+          unzip -q buffalo_l.zip -d "$HOME/.insightface/models/buffalo_l"
+          curl -fsSL --retry 2 https://huggingface.co/TMElyralab/MuseV/resolve/9c911e064d6c3de4cf5a344a3c6a6981df8cd720/insightface/models/inswapper_128.onnx -o models/inswapper_128.onnx
+          echo 'e4a3f08c753cb72d04e10aa0f7dbe3deebbf39567d4ead6dce08e98aa49e16af  models/inswapper_128.onnx' | sha256sum -c -
+          mkdir -p gfpgan/weights
+          curl -fsSL --retry 2 https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth -o models/GFPGANv1.4.pth
+          echo 'e2cd4703ab14f4d01fd1383a8a8b266f9a5833dacee8e6a79d3bf21a1b6be5ad  models/GFPGANv1.4.pth' | sha256sum -c -
+          curl -fsSL --retry 2 https://github.com/xinntao/facexlib/releases/download/v0.1.0/detection_Resnet50_Final.pth -o gfpgan/weights/detection_Resnet50_Final.pth
+          echo '6d1de9c2944f2ccddca5f5e010ea5ae64a39845a86311af6fdf30841b0a5a16d  gfpgan/weights/detection_Resnet50_Final.pth' | sha256sum -c -
+          curl -fsSL --retry 2 https://github.com/xinntao/facexlib/releases/download/v0.2.2/parsing_parsenet.pth -o gfpgan/weights/parsing_parsenet.pth
+          echo '3d558d8d0e42c20224f13cf5a29c79eba2d59913419f945545d8cf7b72920de2  gfpgan/weights/parsing_parsenet.pth' | sha256sum -c -
+      - run: python tests/real_processor_smoke.py --enhancer
