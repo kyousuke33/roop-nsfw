@@ -206,6 +206,8 @@ def run_video(processors, update):
                 'reference_frame': settings.reference_frame_number,
                 'distance': settings.similar_face_distance,
                 'providers': settings.execution_providers,
+                'swap_model': settings.face_swapper_model,
+                'swap_adapter': digest(Path(__file__).with_name('swap_models.py')),
                 'code': digest(__file__),
                 'processors': [[p.NAME, digest(p.__file__)] for p in processors]}
     identity['dependencies'] = {'opencv': cv2.__version__, 'numpy': np.__version__}

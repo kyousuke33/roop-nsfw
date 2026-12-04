@@ -56,7 +56,8 @@ class VideoPipelineTest(unittest.TestCase):
                                reference_frame_number=0, similar_face_distance=.85,
                                temp_frame_format='png', temp_frame_quality=0,
                                output_video_encoder='libx264', output_video_quality=25,
-                               execution_providers=['CPUExecutionProvider'], resume_frame=1).items():
+                               execution_providers=['CPUExecutionProvider'], resume_frame=1,
+                               face_swapper_model='inswapper_128').items():
             setattr(settings, key, value)
         self.a = Processor('swap', 20)
         self.b = Processor('enhance', 30)
@@ -119,6 +120,18 @@ class VideoPipelineTest(unittest.TestCase):
         self.assertEqual((self.a.calls, self.b.calls), (10, 10))
         self.assertEqual(legacy.read_bytes(), b'legacy')
         self.assertEqual(len([p for p in (legacy.parent / 'r1').iterdir() if p.is_dir()]), 2)
+
+    def test_model_switch_uses_separate_checkpoints(self):
+        self.run_job()
+        first = self.job()
+        settings.face_swapper_model = 'ghost_1_256'
+        self.run_job()
+        self.assertEqual((self.a.calls, self.b.calls), (10, 10))
+        self.assertTrue(first.is_dir())
+        self.assertEqual(len([p for p in first.parent.iterdir() if p.is_dir()]), 2)
+        settings.face_swapper_model = 'inswapper_128'
+        self.run_job()
+        self.assertEqual((self.a.calls, self.b.calls), (10, 10))
 
     def test_no_audio_and_resampling(self):
         settings.skip_audio = True

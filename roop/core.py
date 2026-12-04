@@ -21,6 +21,7 @@ import roop.metadata
 
 from roop.predictor import predict_image, predict_video
 from roop.video_pipeline import run_video
+from roop.swap_models import MODELS, DEFAULT_MODEL
 from roop.processors.frame.core import get_frame_processors_modules
 from roop.utilities import (
     has_image_extension, is_image, normalize_output_path
@@ -47,6 +48,7 @@ def parse_args() -> None:
     program.add_argument('-o', '--output', help='Chọn file hoặc thư mục đầu ra', dest='output_path')
     program.add_argument('--frame-processor', help='Các bộ xử lý frame (ví dụ: face_swapper, face_enhancer, ...)', 
                          dest='frame_processor', default=['face_swapper'], nargs='+')
+    program.add_argument('--face-swapper-model', choices=MODELS, default=DEFAULT_MODEL, help='Face swap model')
     program.add_argument('--keep-fps', help='Giữ nguyên FPS của video đầu vào', dest='keep_fps', action='store_true')
     program.add_argument('--keep-frames', help='Lưu các frame tạm thời', dest='keep_frames', action='store_true')
     program.add_argument('--skip-audio', help='Bỏ qua âm thanh của video đầu vào', dest='skip_audio', action='store_true')
@@ -76,6 +78,7 @@ def parse_args() -> None:
     roop.globals.output_path = normalize_output_path(roop.globals.source_path, roop.globals.target_path, args.output_path)
     roop.globals.headless = roop.globals.source_path is not None and roop.globals.target_path is not None and roop.globals.output_path is not None
     roop.globals.frame_processors = args.frame_processor
+    roop.globals.face_swapper_model = args.face_swapper_model
     roop.globals.keep_fps = args.keep_fps
     roop.globals.keep_frames = args.keep_frames
     roop.globals.skip_audio = args.skip_audio

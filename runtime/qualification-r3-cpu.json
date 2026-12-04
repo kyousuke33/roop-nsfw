@@ -1,0 +1,25 @@
+{
+  "base_sha": "e83548ac9752094ca17f6a169761ee71c158a14f",
+  "environment": "HOME WSL2 CPU standalone",
+  "scope": "one frame each, actual CLI and decoded output; visual quality and optional model CUDA not qualified",
+  "models": {
+    "inswapper_128": {
+      "job": "54638a0f4e7b50d5ff5b9e00e4476c3e80656e7061439665ea82f2f4008e727e",
+      "changed_pixels": 11544,
+      "output_sha256": "54a440902ff3cf3e57a92eaaffc194388eec23ea00f11e01fa3637ef91a5c0ee",
+      "frames": 1
+    },
+    "hyperswap_1a_256": {
+      "job": "9623b693ec4ca04c8d81715ab86ba9dfeb4f41e76a19a475dd04d67a3fbc6976",
+      "changed_pixels": 9738,
+      "output_sha256": "1c077b208dc7b31ac170a78bd41364b0919f276ea9a6ffd4abe29cafabc4743c",
+      "frames": 1
+    },
+    "ghost_1_256": {
+      "job": "39c30e955dbf9d8d3233cad9c34d9b463c49926d7ab2fcb95a7529789986d854",
+      "changed_pixels": 16862,
+      "output_sha256": "b0f40622484d0ba17998ae27e3de2dfa4e8154be5b92cbddd304a2c8b76bc2e4",
+      "frames": 1
+    }
+  }
+}

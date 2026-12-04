@@ -10,6 +10,7 @@ import requests
 import roop.globals
 from roop.core import update_status
 from roop.video_pipeline import read_frame
+from roop.swap_models import DEFAULT_MODEL, OptionalSwapper, verify_assets
 from roop.face_analyser import get_one_face, get_many_faces, find_similar_face
 from roop.face_reference import clear_face_reference
 from roop.typing import Face, Frame
@@ -20,22 +21,32 @@ from roop.utilities import (
 )
 
 FACE_SWAPPER: typing.Any = None
+FACE_SWAPPER_KEY = None
 THREAD_LOCK = threading.Lock()
 NAME = "ROOP.FACE-SWAPPER"
 
 def get_face_swapper() -> typing.Any:
-    global FACE_SWAPPER
+    global FACE_SWAPPER, FACE_SWAPPER_KEY
     with THREAD_LOCK:
-        if FACE_SWAPPER is None:
-            model_path = resolve_relative_path('../models/inswapper_128.onnx')
-            FACE_SWAPPER = insightface.model_zoo.get_model(
-                model_path, providers=roop.globals.execution_providers
-            )
+        model = roop.globals.face_swapper_model
+        key = (model, tuple(roop.globals.execution_providers), roop.globals.source_path)
+        if FACE_SWAPPER is None or FACE_SWAPPER_KEY != key:
+            if model == DEFAULT_MODEL:
+                model_path = resolve_relative_path('../models/inswapper_128.onnx')
+                FACE_SWAPPER = insightface.model_zoo.get_model(
+                    model_path, providers=roop.globals.execution_providers)
+            else:
+                FACE_SWAPPER = OptionalSwapper(model, resolve_relative_path('../models'),
+                                              roop.globals.execution_providers,
+                                              read_frame(roop.globals.source_path))
+            FACE_SWAPPER_KEY = key
     return FACE_SWAPPER
 
+
 def clear_face_swapper() -> None:
-    global FACE_SWAPPER
+    global FACE_SWAPPER, FACE_SWAPPER_KEY
     FACE_SWAPPER = None
+    FACE_SWAPPER_KEY = None
 
 def download_file(url: str, dest_path: str) -> None:
     response = requests.get(url, stream=True)
@@ -51,6 +62,13 @@ def download_file(url: str, dest_path: str) -> None:
 
 def pre_check() -> bool:
     models_dir = resolve_relative_path("../models")
+    if roop.globals.face_swapper_model != DEFAULT_MODEL:
+        try:
+            verify_assets(roop.globals.face_swapper_model, models_dir)
+            return True
+        except (OSError, RuntimeError, KeyError) as exc:
+            update_status(str(exc), NAME)
+            return False
     if not os.path.exists(models_dir):
         os.makedirs(models_dir)
     model_path = os.path.join(models_dir, "inswapper_128.onnx")
