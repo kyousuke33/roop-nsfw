@@ -18,13 +18,15 @@ import onnxruntime
 import tensorflow
 import roop.globals
 import roop.metadata
-import roop.ui as ui
+
 from roop.predictor import predict_image, predict_video
 from roop.video_pipeline import run_video
 from roop.processors.frame.core import get_frame_processors_modules
 from roop.utilities import (
     has_image_extension, is_image, normalize_output_path
 )
+
+ui = None
 
 # Bỏ qua một số cảnh báo không cần thiết
 warnings.filterwarnings('ignore', category=FutureWarning, module='insightface')
@@ -137,7 +139,7 @@ def pre_check() -> bool:
 
 def update_status(message: str, scope: str = 'ROOP.CORE') -> None:
     print(f'[{scope}] {message}')
-    if not roop.globals.headless:
+    if ui is not None and not roop.globals.headless:
         ui.update_status(message)
 
 def start() -> None:
@@ -186,6 +188,7 @@ def destroy() -> None:
     sys.exit(130)
 
 def run() -> None:
+    global ui
     parse_args()
     if not pre_check():
         raise SystemExit(1)
@@ -196,5 +199,6 @@ def run() -> None:
     if roop.globals.headless:
         start()
     else:
+        import roop.ui as ui
         window = ui.init(start, destroy)
         window.mainloop()

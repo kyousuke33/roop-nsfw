@@ -1,0 +1,59 @@
+{
+  "gpu": "NVIDIA GeForce GTX 1050 Ti",
+  "ort": "1.18.1",
+  "torch": "2.1.2+cu118",
+  "profiles": {
+    "det_10g.onnx": {
+      "CUDAExecutionProvider": 117,
+      "CPUExecutionProvider": 12
+    },
+    "1k3d68.onnx": {
+      "CUDAExecutionProvider": 109
+    },
+    "2d106det.onnx": {
+      "CUDAExecutionProvider": 61
+    },
+    "genderage.onnx": {
+      "CUDAExecutionProvider": 40
+    },
+    "w600k_r50.onnx": {
+      "CUDAExecutionProvider": 130
+    },
+    "inswapper_128.onnx": {
+      "CUDAExecutionProvider": 226
+    }
+  },
+  "restoration_devices": [
+    "cuda:0",
+    "cuda:0",
+    "cuda:0"
+  ],
+  "changed_pixels": [
+    [
+      11611,
+      7461
+    ],
+    [
+      11910,
+      7694
+    ],
+    [
+      12314,
+      6981
+    ]
+  ],
+  "frames": 3,
+  "width": 640,
+  "height": 360,
+  "fps": "6/1",
+  "output_sha256": "90a17fb0ed4e990ceb900ecca62a65f7ed66a2ecdf28ecd22eaa2064382e2289",
+  "base_sha": "4bae7e79df87ebe37f84627b3ad4c79a30d01794",
+  "date": "2026-12-04",
+  "environment": "HOME Linux WSL2 x86_64",
+  "driver": "582.66",
+  "cuda": "11.8",
+  "cudnn": "8.7",
+  "python": "3.11.14",
+  "lock_sha256": "72199480b5540bc0fd238f389f23b2dc1535221b57628f15d070bef217415727",
+  "scope": "3-frame benign repository fixture; first-inference ONNX profiling and actual GFPGAN CUDA forwards; no throughput or visual identity acceptance"
+}

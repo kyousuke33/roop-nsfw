@@ -1,0 +1,63 @@
+# R2 standalone runtime — Linux CPU
+
+Qualified compatibility profile: Linux x86_64, CPython 3.11.14, CPU ONNX Runtime, CPU PyTorch. No hosted notebook runtime or desktop UI dependency. The existing CLI `run.py` remains the entrypoint. The desktop requirements are unchanged and are not part of this qualification.
+
+## Setup
+
+Prerequisites: uv 0.10.0, ffmpeg and ffprobe on PATH, standard Linux wheel/system libraries (including OpenCV's Qt/GL runtime). Use a dedicated checkout and virtual environment.
+
+```sh
+bash runtime/setup-linux-cpu.sh
+.venv-linux-cpu/bin/python run.py --version
+```
+
+The setup script syncs the complete dependency pin file into `.venv-linux-cpu` (or a dedicated path specified by `ROOP_VENV`). Never point it at a shared environment. It verifies imports, versions, CPU provider availability and OpenCV compatibility. The CPU Torch wheels are sourced directly from the official PyTorch wheel index; other packages are resolved from PyPI.
+
+`linux-cpu-py311.in` records direct pins; `linux-cpu-py311.txt` records all 100 resolved packages. ONNX 1.16.2 avoids the ml-dtypes conflict between ONNX 1.20.1 and TensorFlow 2.15.1. Legacy transitive dependencies declare both OpenCV distributions; their versions match, and setup reinstalls the GUI-capable distribution last to retain the HighGUI function required by opennsfw2 0.10.2. This overlap is a known maintenance limitation, not a GUI requirement for Roop CLI.
+
+## Model inputs
+
+Use only trusted model files with appropriate permissions and licenses. The following SHA-256 identities were recorded from the qualified local assets. Runtime setup does not silently replace existing weights; the application's existing model download behavior is unchanged. To verify assets already present in the checkout and current HOME, run:
+
+```sh
+sha256sum -c runtime/model-repo.sha256
+(cd "$HOME" && sha256sum -c "$OLDPWD/runtime/model-home.sha256")
+```
+
+Repository model locations: `models/` and `gfpgan/weights/`. User-cache locations: `~/.insightface/models/buffalo_l/` and `~/.opennsfw2/weights/`. Download provenance for these exact bytes is recorded in PR #1's CI workflow and the official opennsfw2 v0.1.0 weights release. The buffalo_l zip has SHA-256 `80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f`.
+
+## Run
+
+Use media you have permission to edit. For the existing benign repository example, with trusted model assets installed:
+
+```sh
+CUDA_VISIBLE_DEVICES=-1 TF_NUM_INTRAOP_THREADS=2 TF_NUM_INTEROP_THREADS=2 \
+  .venv-linux-cpu/bin/python run.py \
+  -s .github/examples/source.jpg -t .github/examples/target.mp4 \
+  -o result.mp4 --keep-fps --keep-frames --execution-provider cpu \
+  --frame-processor face_swapper face_enhancer
+```
+
+## Verification scope
+
+CPU only. This is a compatibility baseline for the existing processors, not a dependency security certification. Full GPU, Windows/macOS runtime, desktop UI, performance, identity quality and hosted notebook compatibility remain unqualified. Existing predictor behavior and model selection are unchanged. No HyperSwap/Ghost or dual-identity changes.
+
+## CUDA 11.8 profile (Linux x86_64 / WSL2)
+
+Separate opt-in profile: Python 3.11.14, PyTorch 2.1.2+cu118, torchvision 0.16.2+cu118, ONNX Runtime GPU 1.18.1, cuDNN 8.7. The 107-package CUDA lock preserves the CPU profile's compatible ONNX/TensorFlow pins. NVIDIA runtime libraries are installed into the dedicated virtualenv; the NVRTC alias is local to that environment. No system driver or CUDA toolkit installation. WSL2 requires GPU passthrough and an appropriate Windows NVIDIA driver.
+
+```sh
+bash runtime/setup-linux-cuda.sh
+bash runtime/run-linux-cuda.sh --check-runtime
+bash runtime/run-linux-cuda.sh -s source.jpg -t target.mp4 -o result.mp4 \
+  --keep-fps --keep-frames --execution-provider cuda \
+  --frame-processor face_swapper face_enhancer
+```
+
+`ROOP_CUDA_VENV` may select a dedicated GPU virtualenv; do not point it at a CPU or shared environment. The launcher sets the local library paths and checks real Torch convolution and ONNX CUDA kernel execution before the application starts. The normal application retains its existing provider behavior (some operators may legitimately execute on CPU). Use the explicit CUDA provider flag. For an opt-in traced integration test on the repository example, supply a new receipt directory:
+
+```sh
+bash runtime/run-linux-cuda.sh --verify-runtime /path/to/new-qualification-dir
+```
+
+This test instruments actual ONNX session execution and GFPGAN forwards and checks pixel changes and decoded output. The model files must already be present and verified as above. It is a small integration fixture, not a production throughput or long-duration VRAM test. The profile was exercised on GTX 1050 Ti (4 GiB, compute 6.1), WSL2, host driver 582.66. Modern GPUs, native Windows GPU, other CUDA versions, and GUI remain outside this qualification. No predictor/model-selection behavior changes.
