@@ -20,10 +20,10 @@ import roop.globals
 import roop.metadata
 import roop.ui as ui
 from roop.predictor import predict_image, predict_video
+from roop.video_pipeline import run_video
 from roop.processors.frame.core import get_frame_processors_modules
 from roop.utilities import (
-    has_image_extension, is_image, is_video, detect_fps, create_video, extract_frames, 
-    get_temp_frame_paths, restore_audio, create_temp, move_temp, clean_temp, normalize_output_path
+    has_image_extension, is_image, normalize_output_path
 )
 
 # Bỏ qua một số cảnh báo không cần thiết
@@ -62,7 +62,7 @@ def parse_args() -> None:
                          default=['cpu'], choices=suggest_execution_providers(), nargs='+')
     program.add_argument('--execution-threads', help='Số luồng xử lý', dest='execution_threads', type=int, default=suggest_execution_threads())
     # --- THÊM THAM SỐ HỖ TRỢ RESUME ---
-    program.add_argument('--resume-frame', help='Số thứ tự frame bắt đầu xử lý (mặc định: 1)', 
+    program.add_argument('--resume-frame', help='Ưu tiên resume từ frame (1-based); luôn bù các frame thiếu',
                          dest='resume_frame', type=int, default=1)
     program.add_argument('-v', '--version', action='version', version=f'{roop.metadata.name} {roop.metadata.version}')
 
@@ -130,8 +130,8 @@ def pre_check() -> bool:
     if sys.version_info < (3, 9):
         update_status('Phiên bản Python không được hỗ trợ - hãy nâng cấp lên 3.9 hoặc cao hơn.')
         return False
-    if not shutil.which('ffmpeg'):
-        update_status('ffmpeg chưa được cài đặt.')
+    if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+        update_status('ffmpeg/ffprobe chưa được cài đặt.')
         return False
     return True
 
@@ -149,6 +149,8 @@ def start() -> None:
     # Kiểm tra các điều kiện trước khi bắt đầu
     for frame_processor in get_frame_processors_modules(roop.globals.frame_processors):
         if not frame_processor.pre_start():
+            if roop.globals.headless:
+                raise SystemExit(1)
             return
 
     # Nếu đầu vào là ảnh
@@ -169,108 +171,27 @@ def start() -> None:
     # Nếu đầu vào là video
     if predict_video(roop.globals.target_path):
         destroy()
-    update_status('Đang tạo tài nguyên tạm thời...')
-    create_temp(roop.globals.target_path)
-
-    # Trích xuất frame nếu thư mục tạm chưa có
-    temp_frame_paths = get_temp_frame_paths(roop.globals.target_path)
-    if not temp_frame_paths:
-        if roop.globals.keep_fps:
-            fps = detect_fps(roop.globals.target_path)
-            update_status(f'Đang trích xuất frame với FPS = {fps}...')
-            extract_frames(roop.globals.target_path, fps)
-        else:
-            update_status('Đang trích xuất frame với FPS = 30...')
-            extract_frames(roop.globals.target_path)
-        temp_frame_paths = get_temp_frame_paths(roop.globals.target_path)
-    else:
-        update_status("Đã tìm thấy các frame tạm, tiến hành resume xử lý...")
-
-    # Áp dụng tính năng resume: nếu resume_frame > 1, bỏ qua các frame có số thứ tự nhỏ hơn giá trị này
-    if temp_frame_paths and hasattr(roop.globals, "resume_frame") and \
-       roop.globals.resume_frame > 1:
-        import re
-        resume_frame = roop.globals.resume_frame
-        danh_sach_frame_loc = []
-        for path_frame in temp_frame_paths:
-            ten_file = os.path.basename(path_frame)
-            match = re.search(r"\d+", ten_file)
-            if match:
-                so_frame = int(match.group())
-                if so_frame >= resume_frame:
-                    danh_sach_frame_loc.append(path_frame)
-            else:
-                danh_sach_frame_loc.append(path_frame)
-        if len(danh_sach_frame_loc) == 0:
-            update_status(
-                f"Không có frame mới từ frame số {resume_frame}; sử dụng toàn bộ các frame có sẵn."
-            )
-            # Nếu không có frame nào ≥ resume_frame, giữ nguyên danh sách ban đầu
-        else:
-            temp_frame_paths = sorted(danh_sach_frame_loc)
-            update_status(
-                f"Tiếp tục xử lý từ frame số {resume_frame}, tổng số frame cần xử lý: {len(temp_frame_paths)}"
-            )
-
-
-
-
-    # Xử lý từng frame
-    if temp_frame_paths:
-        for frame_processor in get_frame_processors_modules(roop.globals.frame_processors):
-            update_status('Đang xử lý...', frame_processor.NAME)
-            frame_processor.process_video(roop.globals.source_path, temp_frame_paths)
-            frame_processor.post_process()
-    else:
-        update_status('Không tìm thấy frame...')
+    try:
+        run_video(get_frame_processors_modules(roop.globals.frame_processors), update_status)
+    except Exception as exc:
+        update_status(f'Xử lý video thất bại; giữ checkpoint: {exc}')
+        if roop.globals.headless:
+            raise SystemExit(1) from exc
         return
+    update_status('Xử lý video thành công!')
 
-    # Tạo video từ các frame đã xử lý
-    if roop.globals.keep_fps:
-        fps = detect_fps(roop.globals.target_path)
-        update_status(f'Đang tạo video với FPS = {fps}...')
-        create_video(roop.globals.target_path, fps)
-    else:
-        update_status('Đang tạo video với FPS = 30...')
-        create_video(roop.globals.target_path)
-
-    # Xử lý âm thanh: nếu bỏ qua âm thanh thì di chuyển các file tạm, ngược lại khôi phục âm thanh
-    if roop.globals.skip_audio:
-        move_temp(roop.globals.target_path, roop.globals.output_path)
-        update_status('Bỏ qua âm thanh...')
-    else:
-        if roop.globals.keep_fps:
-            update_status('Đang khôi phục âm thanh...')
-        else:
-            update_status('Khôi phục âm thanh có thể gây ra một số vấn đề vì FPS không được giữ nguyên...')
-        restore_audio(roop.globals.target_path, roop.globals.output_path)
-
-    # Dọn dẹp tài nguyên tạm
-    update_status('Dọn dẹp tài nguyên tạm...')
-    clean_temp(roop.globals.target_path)
-
-    # Kiểm tra kết quả xử lý video
-    if is_video(roop.globals.target_path):
-        update_status('Xử lý video thành công!')
-    else:
-        update_status('Xử lý video thất bại!')
 
 def destroy() -> None:
-    """
-    Hàm destroy() được gọi khi có sự cố hoặc khi người dùng dừng quá trình.
-    Dọn dẹp tài nguyên tạm và thoát chương trình.
-    """
-    if roop.globals.target_path:
-        clean_temp(roop.globals.target_path)
-    sys.exit()
+    # Cancellation must not delete recoverable checkpoints.
+    sys.exit(130)
 
 def run() -> None:
     parse_args()
     if not pre_check():
-        return
+        raise SystemExit(1)
     for frame_processor in get_frame_processors_modules(roop.globals.frame_processors):
         if not frame_processor.pre_check():
-            return
+            raise SystemExit(1)
     limit_resources()
     if roop.globals.headless:
         start()

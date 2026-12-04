@@ -11,6 +11,7 @@ from typing import List, Optional
 from tqdm import tqdm
 
 import roop.globals
+from roop.video_pipeline import temp_root
 from roop.capturer import get_video_frame_total  # Thêm import này để sử dụng get_video_frame_total
 
 import cv2
@@ -132,9 +133,7 @@ def get_temp_frame_paths(target_path: str) -> List[str]:
 
 
 def get_temp_directory_path(target_path: str) -> str:
-    target_name, _ = os.path.splitext(os.path.basename(target_path))
-    target_directory_path = os.path.dirname(target_path)
-    return os.path.join(target_directory_path, TEMP_DIRECTORY, target_name)
+    return str(temp_root(target_path))
 
 
 def get_temp_output_path(target_path: str) -> str:
