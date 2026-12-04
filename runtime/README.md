@@ -41,3 +41,23 @@ CUDA_VISIBLE_DEVICES=-1 TF_NUM_INTRAOP_THREADS=2 TF_NUM_INTEROP_THREADS=2 \
 ## Verification scope
 
 CPU only. This is a compatibility baseline for the existing processors, not a dependency security certification. Full GPU, Windows/macOS runtime, desktop UI, performance, identity quality and hosted notebook compatibility remain unqualified. Existing predictor behavior and model selection are unchanged. No HyperSwap/Ghost or dual-identity changes.
+
+## CUDA 11.8 profile (Linux x86_64 / WSL2)
+
+Separate opt-in profile: Python 3.11.14, PyTorch 2.1.2+cu118, torchvision 0.16.2+cu118, ONNX Runtime GPU 1.18.1, cuDNN 8.7. The 107-package CUDA lock preserves the CPU profile's compatible ONNX/TensorFlow pins. NVIDIA runtime libraries are installed into the dedicated virtualenv; the NVRTC alias is local to that environment. No system driver or CUDA toolkit installation. WSL2 requires GPU passthrough and an appropriate Windows NVIDIA driver.
+
+```sh
+bash runtime/setup-linux-cuda.sh
+bash runtime/run-linux-cuda.sh --check-runtime
+bash runtime/run-linux-cuda.sh -s source.jpg -t target.mp4 -o result.mp4 \
+  --keep-fps --keep-frames --execution-provider cuda \
+  --frame-processor face_swapper face_enhancer
+```
+
+`ROOP_CUDA_VENV` may select a dedicated GPU virtualenv; do not point it at a CPU or shared environment. The launcher sets the local library paths and checks real Torch convolution and ONNX CUDA kernel execution before the application starts. The normal application retains its existing provider behavior (some operators may legitimately execute on CPU). Use the explicit CUDA provider flag. For an opt-in traced integration test on the repository example, supply a new receipt directory:
+
+```sh
+bash runtime/run-linux-cuda.sh --verify-runtime /path/to/new-qualification-dir
+```
+
+This test instruments actual ONNX session execution and GFPGAN forwards and checks pixel changes and decoded output. The model files must already be present and verified as above. It is a small integration fixture, not a production throughput or long-duration VRAM test. The profile was exercised on GTX 1050 Ti (4 GiB, compute 6.1), WSL2, host driver 582.66. Modern GPUs, native Windows GPU, other CUDA versions, and GUI remain outside this qualification. No predictor/model-selection behavior changes.
