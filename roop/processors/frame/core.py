@@ -15,9 +15,8 @@ FRAME_PROCESSORS_INTERFACE = [
     'pre_check',
     'pre_start',
     'process_frame',
-    'process_frames',
     'process_image',
-    'process_video',
+    'prepare_video',
     'post_process'
 ]
 
@@ -38,10 +37,7 @@ def load_frame_processor_module(frame_processor: str) -> Any:
 def get_frame_processors_modules(frame_processors: List[str]) -> List[ModuleType]:
     global FRAME_PROCESSORS_MODULES
 
-    if not FRAME_PROCESSORS_MODULES:
-        for frame_processor in frame_processors:
-            frame_processor_module = load_frame_processor_module(frame_processor)
-            FRAME_PROCESSORS_MODULES.append(frame_processor_module)
+    FRAME_PROCESSORS_MODULES = [load_frame_processor_module(name) for name in frame_processors]
     return FRAME_PROCESSORS_MODULES
 
 
