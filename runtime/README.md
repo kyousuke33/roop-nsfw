@@ -85,3 +85,28 @@ Example on the CPU profile with verified assets and authorized source/target ima
 ```
 
 The same flag can be supplied to the CUDA launcher; optional-model GPU integration is not implied by the existing INSwapper CUDA qualification. R3 introduces a CLI engine selection, not a desktop model picker. Visual similarity, long-video consistency, occlusion handling and per-person model selection remain separate acceptance criteria.
+
+## R4 dual source / per-role model (video CLI)
+
+Supply two single-face source portraits, and explicitly select one reference face for each role. Reference positions are zero-based, ordered left-to-right in the selected extracted frame. The second reference frame defaults to the first. This mode is headless video only, mutually exclusive with `--many-faces`. Existing single-source CLI and UI remain unchanged.
+
+```sh
+.venv-linux-cpu/bin/python run.py \
+  -s source-a.jpg --second-source source-b.jpg \
+  -t target.mp4 -o result.mp4 --keep-fps --keep-frames \
+  --execution-provider cpu \
+  --face-swapper-model hyperswap_1a_256 \
+  --second-face-swapper-model ghost_1_256 \
+  --reference-frame-number 0 --reference-face-position 0 \
+  --second-reference-frame-number 0 --second-reference-face-position 1
+```
+
+The roles are explicit, not inferred from gender. Select a clear reference frame and verify the face indices yourself. If the two reference faces are insufficiently separated by the existing distance threshold, the job is rejected. For every original frame, mutual best matching with a fixed separation margin (0.15 squared normalized embedding distance) rejects ambiguous assignments, duplicate candidates and unrelated detections. Missing/ambiguous targets are left unchanged; there is no position-only fallback. Each selected engine receives the original frame. Edits are limited to a padded target region and exclude other detected face boxes. The second input bytes, model, reference and matching code are bound to the checkpoint identity; changing them creates a separate job. Existing caches are not automatically reused across this code change.
+
+Opt-in real CPU smoke test using the repository's example media and verified INSwapper/HyperSwap assets (new receipt directory required):
+
+```sh
+.venv-linux-cpu/bin/python runtime/verify-dual-cpu.py /path/to/new-dual-qa
+```
+
+This is deterministic per-frame association, not temporal motion tracking. Thresholds and blend clipping are conservative; occlusion segmentation, pose recovery, glasses removal and actual video visual acceptance are not implemented by this change. Simultaneous model sessions can require significant RAM/VRAM; the GTX 1050 Ti runtime's prior single-model CUDA test does not qualify two-model CUDA or every model pairing. Use authorized media and observe model license restrictions.

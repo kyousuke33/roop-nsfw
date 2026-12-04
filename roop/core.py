@@ -24,7 +24,7 @@ from roop.video_pipeline import run_video
 from roop.swap_models import MODELS, DEFAULT_MODEL
 from roop.processors.frame.core import get_frame_processors_modules
 from roop.utilities import (
-    has_image_extension, is_image, normalize_output_path
+    has_image_extension, is_image, is_video, normalize_output_path
 )
 
 ui = None
@@ -49,6 +49,10 @@ def parse_args() -> None:
     program.add_argument('--frame-processor', help='Các bộ xử lý frame (ví dụ: face_swapper, face_enhancer, ...)', 
                          dest='frame_processor', default=['face_swapper'], nargs='+')
     program.add_argument('--face-swapper-model', choices=MODELS, default=DEFAULT_MODEL, help='Face swap model')
+    program.add_argument('--second-source', help='Second source portrait (dual video mode)')
+    program.add_argument('--second-face-swapper-model', choices=MODELS, default=DEFAULT_MODEL)
+    program.add_argument('--second-reference-face-position', type=int, help='Second target face index, left to right')
+    program.add_argument('--second-reference-frame-number', type=int, help='Second target reference frame (zero-based)')
     program.add_argument('--keep-fps', help='Giữ nguyên FPS của video đầu vào', dest='keep_fps', action='store_true')
     program.add_argument('--keep-frames', help='Lưu các frame tạm thời', dest='keep_frames', action='store_true')
     program.add_argument('--skip-audio', help='Bỏ qua âm thanh của video đầu vào', dest='skip_audio', action='store_true')
@@ -79,6 +83,22 @@ def parse_args() -> None:
     roop.globals.headless = roop.globals.source_path is not None and roop.globals.target_path is not None and roop.globals.output_path is not None
     roop.globals.frame_processors = args.frame_processor
     roop.globals.face_swapper_model = args.face_swapper_model
+    roop.globals.second_source_path = args.second_source
+    roop.globals.second_face_swapper_model = args.second_face_swapper_model
+    roop.globals.second_reference_face_position = args.second_reference_face_position
+    roop.globals.second_reference_frame_number = (args.second_reference_frame_number
+                                                 if args.second_reference_frame_number is not None
+                                                 else args.reference_frame_number)
+    if args.second_source:
+        if not roop.globals.headless or not is_video(args.target_path) or args.many_faces:
+            program.error('Dual mode requires headless video and cannot use --many-faces')
+        if args.second_reference_face_position is None or min(args.reference_face_position, args.second_reference_face_position,
+                                                               args.reference_frame_number, roop.globals.second_reference_frame_number) < 0:
+            program.error('Dual mode requires nonnegative reference frame/face indexes for both roles')
+        if args.frame_processor.count('face_swapper') != 1 or args.frame_processor[0] != 'face_swapper':
+            program.error('Dual mode requires face_swapper first and exactly once')
+    elif args.second_reference_face_position is not None or args.second_reference_frame_number is not None:
+        program.error('Second reference requires --second-source')
     roop.globals.keep_fps = args.keep_fps
     roop.globals.keep_frames = args.keep_frames
     roop.globals.skip_audio = args.skip_audio

@@ -57,7 +57,7 @@ class VideoPipelineTest(unittest.TestCase):
                                temp_frame_format='png', temp_frame_quality=0,
                                output_video_encoder='libx264', output_video_quality=25,
                                execution_providers=['CPUExecutionProvider'], resume_frame=1,
-                               face_swapper_model='inswapper_128').items():
+                               face_swapper_model='inswapper_128', second_source_path=None).items():
             setattr(settings, key, value)
         self.a = Processor('swap', 20)
         self.b = Processor('enhance', 30)
@@ -132,6 +132,28 @@ class VideoPipelineTest(unittest.TestCase):
         settings.face_swapper_model = 'inswapper_128'
         self.run_job()
         self.assertEqual((self.a.calls, self.b.calls), (10, 10))
+
+    def test_second_source_and_model_bind_resume(self):
+        second = self.root / 'second.png'
+        cv2.imwrite(str(second), np.ones((48, 64, 3), np.uint8))
+        settings.second_source_path = str(second)
+        settings.second_face_swapper_model = 'hyperswap_1a_256'
+        settings.second_reference_frame_number = 0
+        settings.second_reference_face_position = 1
+        self.run_job()
+        settings.second_face_swapper_model = 'ghost_1_256'
+        self.run_job()
+        cv2.imwrite(str(second), np.full((48, 64, 3), 2, np.uint8))
+        self.run_job()
+        self.assertEqual((self.a.calls, self.b.calls), (15, 15))
+        self.assertEqual(len([p for p in self.job().parent.iterdir() if p.is_dir()]), 3)
+
+    def test_second_source_cannot_be_overwritten(self):
+        settings.second_source_path = str(self.output)
+        self.output.write_bytes(b'protected second input')
+        with self.assertRaisesRegex(RuntimeError, 'Invalid second source'):
+            self.run_job()
+        self.assertEqual(self.output.read_bytes(), b'protected second input')
 
     def test_no_audio_and_resampling(self):
         settings.skip_audio = True

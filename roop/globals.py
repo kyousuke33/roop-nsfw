@@ -23,3 +23,8 @@ resume_frame: int = 1
 log_level: str = 'error'
 
 face_swapper_model: str = "inswapper_128"
+
+second_source_path: Optional[str] = None
+second_face_swapper_model: str = "inswapper_128"
+second_reference_face_position: Optional[int] = None
+second_reference_frame_number: Optional[int] = None
