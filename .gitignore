@@ -4,3 +4,4 @@ temp
 GGColab
 __pycache__
 /gfpgan/weights/
+/.venv-linux-cpu/
