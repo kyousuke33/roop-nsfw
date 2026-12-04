@@ -71,7 +71,7 @@ class VideoPipelineTest(unittest.TestCase):
         return next(p for p in (vp.temp_root(self.target) / 'r1').iterdir() if p.is_dir())
 
     def test_order_count_audio_and_resume_gap(self):
-        self.assertEqual(self.run_job(), self.output)
+        self.assertEqual(self.run_job(), self.output.resolve())
         self.assertEqual((self.a.calls, self.b.calls), (5, 5))
         j = self.job()
         self.assertEqual(int(vp.read_frame(j / 'stage-01/00000000.png')[0, 0, 0]), 50)
