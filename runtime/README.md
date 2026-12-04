@@ -2,6 +2,8 @@
 
 Qualified compatibility profile: Linux x86_64, CPython 3.11.14, CPU ONNX Runtime, CPU PyTorch. No hosted notebook runtime or desktop UI dependency. The existing CLI `run.py` remains the entrypoint. The desktop requirements are unchanged and are not part of this qualification.
 
+For sustained CPU video jobs on HOME WSL2, use the [CoreShield thermal-aware job guard](THERMAL.md) with the existing job checkpoint lifecycle.
+
 ## Setup
 
 Prerequisites: uv 0.10.0, ffmpeg and ffprobe on PATH, standard Linux wheel/system libraries (including OpenCV's Qt/GL runtime). Use a dedicated checkout and virtual environment.
